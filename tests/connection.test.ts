@@ -537,6 +537,41 @@ describe('RedisConnection', () => {
       },
     );
 
+    function createClusterClient(status: string) {
+      const client = createClient(status);
+      client.isCluster = true;
+      client.disconnect = sinon.stub();
+      client.duplicate = sinon.stub();
+      return client;
+    }
+
+    it('connects a cluster client left in status close', async () => {
+      const client = createClusterClient('close');
+      const connection = createConnection(client);
+
+      await connection.reconnect();
+
+      expect(client.connect.calledOnce).toBe(true);
+    }, 2000);
+
+    it('does not connect a cluster client that leaves status close by itself', async () => {
+      const client = createClusterClient('close');
+      const connection = createConnection(client);
+
+      const reconnecting = connection.reconnect();
+      await Promise.resolve();
+      process.nextTick(() => {
+        client.status = 'reconnecting';
+        setImmediate(() => {
+          client.status = 'ready';
+          client.emit('ready');
+        });
+      });
+      await reconnecting;
+
+      expect(client.connect.called).toBe(false);
+    }, 2000);
+
     it('waits for a concurrent reconnect started from the end event', async () => {
       const client = createClient('closing');
       let resolveConnect!: () => void;

@@ -760,6 +760,17 @@ export class RedisConnection extends EventEmitter {
         return client.connect();
       }
 
+      if (client.status === 'close' && isRedisCluster(client)) {
+        // ioredis Cluster can stay in 'close' without emitting anything else
+        // when a manual disconnect aborts an in-flight connect(). Give it a
+        // turn to move on by itself, otherwise connect it again.
+        await new Promise(resolve => setImmediate(resolve));
+        if ((client.status as string) === 'close') {
+          return client.connect();
+        }
+        continue;
+      }
+
       try {
         await RedisConnection.waitUntilReady(client);
       } catch (error) {
